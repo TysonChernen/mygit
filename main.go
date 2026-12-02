@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"crypto/sha1"
 )
 
 func main() {
@@ -14,6 +15,8 @@ func main() {
 	switch os.Args[1] {
 	case "init":
 		cmdInit()
+	case "hash-object":
+		cmdHashObject(os.Args[2])
 	default:
 		fmt.Println("unknown command")
 	}
@@ -37,3 +40,17 @@ func cmdInit() {
 		os.Exit(1)
 	}
 }
+
+func cmdHashObject(path string) {
+	data, err := os.ReadFile(path) //two returns in goLang, data would be the data, and err is err
+	if err != nil { 
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	header := fmt.Sprintf("blob %d\x00", len(data)) //this builds a string
+	store := append([]byte(header), data...)
+	hash := sha1.Sum(store)
+	fmt.Printf("%x\n", hash)
+}
+
+
