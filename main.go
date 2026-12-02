@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"crypto/sha1"
+	"bytes"
+	"compress/zlib"
 )
 
 func main() {
@@ -47,10 +49,29 @@ func cmdHashObject(path string) {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	header := fmt.Sprintf("blob %d\x00", len(data)) //this builds a string
-	store := append([]byte(header), data...)
-	hash := sha1.Sum(store)
-	fmt.Printf("%x\n", hash)
+	header := fmt.Sprintf("blob %d\x00", len(data)) //this builds a string for the header
+	store := append([]byte(header), data...) //store takes the header as the first index of the array, and appends the data. the header says how big the data is
+	hash := sha1.Sum(store) // hasing the data
+	hex := fmt.Sprintf("%x", hash) //convert the binary to hex and saving
+	dir := ".git/objects/" + hex[:2]
+	file := dir + "/" + hex[2:]
+	var buf bytes.Buffer
+	w := zlib.NewWriter(&buf)
+	w.Write(store)
+	w.Close()
+	err = os.MkdirAll(dir, 0755)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	err = os.WriteFile(file, buf.Bytes(), 0644)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	fmt.Printnl(hex)
 }
+
 
 
