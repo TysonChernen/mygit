@@ -22,6 +22,8 @@ func main() {
 		cmdHashObject(os.Args[2])
 	case "cat-file":
 		cmdCatFile(os.Args[3])
+	case "ls-tree":
+		cmdLsTree(os.Args[2])
 	default:
 		fmt.Println("unknown command")
 	}
@@ -77,6 +79,10 @@ func cmdHashObject(path string) {
 }
 
 func cmdCatFile(hash string) {
+	fmt.Print(string(readObject(hash)))
+}
+
+func readObject(hash string) []byte {
 	dir := ".git/objects/" + hash[:2] + "/" + hash[2:]
 	data, err := os.ReadFile(dir)
 	if err != nil {
@@ -100,8 +106,28 @@ func cmdCatFile(hash string) {
 		os.Exit(1)
 	}
 	content := store[i+1:]
-	fmt.Print(string(content))
+	return content
 }
 
 
+func cmdLsTree(hash string) {
+	content := readObject(hash)
+	pos := 0
 
+	for pos < len(content) {
+		space := pos + bytes.IndexByte(content[pos:], ' ')
+		null := space + bytes.IndexByte(content[space:], 0)
+
+		kind := "blob"
+		mode := string(content[pos:space])
+		name := string(content[space + 1:null])
+		hashBytes := content[null+1 : null+21]
+		if mode == "40000" {
+			mode = "040000"
+			kind = "tree"
+		}
+		fmt.Printf("%s %s %x\t%s\n", mode, kind, hashBytes, name)
+
+		pos = null+21
+	}
+}
