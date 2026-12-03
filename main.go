@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"bytes"
 	"compress/zlib"
+	"io"
 )
 
 func main() {
@@ -19,6 +20,8 @@ func main() {
 		cmdInit()
 	case "hash-object":
 		cmdHashObject(os.Args[2])
+	case "cat-file":
+		cmdCatFile(os.Args[3])
 	default:
 		fmt.Println("unknown command")
 	}
@@ -70,7 +73,34 @@ func cmdHashObject(path string) {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	fmt.Printnl(hex)
+	fmt.Println(hex)
+}
+
+func cmdCatFile(hash string) {
+	dir := ".git/objects/" + hash[:2] + "/" + hash[2:]
+	data, err := os.ReadFile(dir)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	r, err := zlib.NewReader(bytes.NewReader(data)) //reading the wrapped bytes and decompressing them
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	store, err := io.ReadAll(r)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	r.Close()
+	i := bytes.IndexByte(store, 0)
+	if i == -1 {
+		fmt.Println("bad object")
+		os.Exit(1)
+	}
+	content := store[i+1:]
+	fmt.Print(string(content))
 }
 
 
