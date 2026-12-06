@@ -131,3 +131,28 @@ func cmdLsTree(hash string) {
 		pos = null+21
 	}
 }
+
+func writeObject(kind string, content []byte) string {
+	header := fmt.Sprintf("%s %d\x00", kind, len(content)) //this builds a string for the header
+	store := append([]byte(header), content...) // store = header bytes followed by content bytes
+	hash := sha1.Sum(store) // hasing the data
+	hex := fmt.Sprintf("%x", hash) //convert the binary to hex and saving
+	dir := ".git/objects/" + hex[:2]
+	file := dir + "/" + hex[2:]
+	var buf bytes.Buffer
+	w := zlib.NewWriter(&buf)
+	w.Write(store)
+	w.Close()
+	err := os.MkdirAll(dir, 0755)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	err = os.WriteFile(file, buf.Bytes(), 0644)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	return hex
+}
