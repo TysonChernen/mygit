@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -31,6 +33,8 @@ func main() { // Main Function - This takes inputs from the CLI and compares the
 		cmdWriteTree()
 	case "commit-tree":
 		cmdCommitTree(os.Args[2:]) // args after the word "commit-tree"
+	case "log":
+		cmdLog(os.Args[2])
 	default:
 		fmt.Println("unknown command")
 	}
@@ -291,4 +295,25 @@ func gitConfig(key string) string {
 		os.Exit(1)
 	}
 	return strings.TrimSpace(string(out))
+}
+func cmdLog(hash string) { // Print a commit, then its parent, then its parent... back to the first commit
+	content := string(readObject(hash))         // a commit is plain text
+	parts := strings.SplitN(content, "\n\n", 2) // the first blank line separates headers from the message
+	headers := parts[0]
+	message := parts[1]
+
+	var parent, author string
+	for _, line := range strings.Split(headers, "\n") { // one header per line
+		if strings.HasPrefix(line, "parent ") && parent == "" {
+			parent = line[len("parent "):] // keep only the first parent (merges have more)
+		} else if strings.HasPrefix(line, "author ") {
+			author = line[len("author ") : strings.LastIndex(line, ">")+1] // "Name <email>", drop the timestamp
+		}
+	}
+
+	fmt.Println("commit " + hash)
+	fmt.Println("Author: " + author)
+	fmt.Println("(parent: " + parent + ")") // temporary, so we can see it worked
+	fmt.Println()
+	fmt.Println("    " + strings.TrimRight(message, "\n")) // git indents the message 4 spaces
 }
