@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -303,21 +304,39 @@ func cmdLog(hash string) { // Print a commit, then its parent, then its parent..
 		headers := parts[0]
 		message := parts[1]
 
-		var parent, author string
+		var parent, author, date string
 		for _, line := range strings.Split(headers, "\n") { // one header per line
 			if strings.HasPrefix(line, "parent ") && parent == "" {
 				parent = line[len("parent "):] // keep only the first parent (merges have more)
 			} else if strings.HasPrefix(line, "author ") {
-				author = line[len("author ") : strings.LastIndex(line, ">")+1] // "Name <email>", drop the timestamp
+				end := strings.LastIndex(line, ">") + 1
+				author = line[len("author "):end] // "Name <email>"
+				date = formatDate(line[end+1:])   // "1796933003 -0500" -> readable date
 			}
 		}
 
 		fmt.Println("commit " + hash)
 		fmt.Println("Author: " + author)
+		fmt.Println("Date:   " + date)
 		fmt.Println()
 		fmt.Println("    " + strings.TrimRight(message, "\n")) // git indents the message 4 spaces
 		fmt.Println()
 
 		hash = parent // step back one commit; "" after the first commit, which ends the loop
 	}
+}
+
+// formatDate turns git's "<unix seconds> <+hhmm>" into git log's format, e.g. "Tue Dec 15 10:30:00 2026 -0500"
+func formatDate(stamp string) string {
+	fields := strings.Fields(stamp) // ["1796933003", "-0500"]
+	secs, _ := strconv.ParseInt(fields[0], 10, 64)
+	tz := fields[1]
+	hours, _ := strconv.Atoi(tz[1:3])
+	mins, _ := strconv.Atoi(tz[3:5])
+	offset := hours*3600 + mins*60 // timezone as seconds from UTC
+	if tz[0] == '-' {
+		offset = -offset
+	}
+	t := time.Unix(secs, 0).In(time.FixedZone(tz, offset))
+	return t.Format("Mon Jan 2 15:04:05 2006 -0700")
 }
