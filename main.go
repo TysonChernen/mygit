@@ -34,8 +34,14 @@ func main() { // Main Function - This takes inputs from the CLI and compares the
 		cmdWriteTree()
 	case "commit-tree":
 		cmdCommitTree(os.Args[2:]) // args after the word "commit-tree"
+	case "commit":
+		cmdCommit(os.Args[2:])
 	case "log":
-		cmdLog(os.Args[2])
+		if len(os.Args) > 2 {
+			cmdLog(os.Args[2])
+		} else {
+			cmdLog(headCommit()) // no hash given: start from the current branch
+		}
 	default:
 		fmt.Println("unknown command")
 	}
@@ -261,6 +267,12 @@ func cmdCommitTree(args []string) { // args is everything after the word "commit
 			message = args[i]
 		}
 	}
+	fmt.Println(writeCommit(tree, parents, message))
+}
+
+// writeCommit builds the commit text, stores it as an object and returns its hash.
+// Shared by commit-tree and commit.
+func writeCommit(tree string, parents []string, message string) string {
 	if len(message) == 0 || message[len(message)-1] != '\n' {
 		message += "\n"
 	}
@@ -274,7 +286,60 @@ func cmdCommitTree(args []string) { // args is everything after the word "commit
 	fmt.Fprintf(&b, "committer %s\n", identity("COMMITTER", when))
 	b.WriteByte('\n') // blank line, then the message
 	b.WriteString(message)
-	fmt.Println(writeObject("commit", b.Bytes()))
+	return writeObject("commit", b.Bytes())
+}
+
+func cmdCommit(args []string) { // Snapshot the folder, record a commit, move the current branch to it
+	if len(args) != 2 || args[0] != "-m" {
+		fmt.Println("usage: mygit commit -m message")
+		os.Exit(1)
+	}
+	tree := writeTree(".") // 1. snapshot
+	if tree == "" {
+		fmt.Println("nothing to commit")
+		os.Exit(1)
+	}
+
+	var parents []string
+	if parent := headCommit(); parent != "" { // 2. the old newest commit becomes the parent
+		parents = append(parents, parent)
+	}
+	hash := writeCommit(tree, parents, args[1])
+
+	err := os.WriteFile(headFile(), []byte(hash+"\n"), 0644) // 3. move the branch
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	fmt.Println(hash)
+}
+
+// headFile returns the file holding the current commit's hash: the branch file HEAD points to,
+// or HEAD itself when it holds a hash directly (detached HEAD).
+func headFile() string {
+	data, err := os.ReadFile(".git/HEAD")
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	head := strings.TrimSpace(string(data))
+	if strings.HasPrefix(head, "ref: ") {
+		return ".git/" + head[len("ref: "):] // "ref: refs/heads/main" -> ".git/refs/heads/main"
+	}
+	return ".git/HEAD"
+}
+
+// headCommit returns the newest commit's hash, or "" if the branch has no commits yet.
+func headCommit() string {
+	data, err := os.ReadFile(headFile())
+	if os.IsNotExist(err) {
+		return ""
+	}
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	return strings.TrimSpace(string(data))
 }
 
 func identity(who string, when int64) string {

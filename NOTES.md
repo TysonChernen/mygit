@@ -34,3 +34,37 @@ the whole snapshot, and changing any byte anywhere changes it.
 
 Verified: hash matches `git add . && git write-tree` on a test folder with nested folders,
 an empty folder, an executable, and a `src` / `src.txt` sort-order case.
+
+## commit-tree
+Wraps a tree in a commit: plain text with `tree`, zero or more `parent` lines, `author`,
+`committer`, a blank line, then the message. The first commit has no parent.
+
+Limitation: the timezone is hardcoded to `-0500`, so it is wrong during daylight time.
+
+## log
+Starts at a commit, prints it, then follows its `parent` until there is none. With no hash
+given it starts from HEAD.
+
+Difference from real git: only the first parent is followed, so it skips merged branches
+(like `git log --first-parent`).
+
+## commit
+Three steps:
+1. `writeTree(".")` snapshots the folder
+2. `writeCommit` records that tree, with the current newest commit as parent
+3. the new hash is written to the branch file
+
+HEAD holds `ref: refs/heads/main`, and `.git/refs/heads/main` holds one commit hash.
+A branch is only that small file, which is why creating one is cheap. If HEAD holds a hash
+directly (detached), the new hash goes into HEAD and no branch moves.
+
+Differences from real git:
+- Commits the whole working folder. No staging area, no `.gitignore`.
+- Doesn't update git's index, so `git status` looks wrong until `git add .`.
+- Doesn't read `.git/packed-refs`, so only use it on repos made with `mygit init`.
+
+**2-sentence version:** commit snapshots the folder, points the new commit at the previous one,
+then moves the branch to it. Nothing old is changed; the only thing overwritten is the 41-byte branch file.
+
+Verified: same tree, parent and dates give the same commit hash as `git commit-tree`;
+`git fsck --strict` passes; tested on main, a second branch and a detached HEAD.
